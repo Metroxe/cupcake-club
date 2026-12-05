@@ -7,9 +7,7 @@ loyalty stamps and pre-orders. The texting agent runs on [Keiki](https://onkeiki
 ## Run the AirDrop control panel (macOS)
 
 ```sh
-cd airdrop
-swiftc -O helper.swift -o helper
-python3 server.py        # open http://localhost:8787
+sh scripts/start.sh     # or /start in Claude Code; /stop and /reset too
 ```
 
 The panel lists everyone in AirDrop range. Pick people (or "Send to all") and it sends `store.vcf`.

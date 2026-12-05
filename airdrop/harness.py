@@ -67,13 +67,13 @@ def http(method, url, token=None, body=None, raw=None, ctype="application/json",
         tmp = tempfile.NamedTemporaryFile(delete=False); tmp.write(data); tmp.close()
         cmd += ["-H", "Content-Type: " + ctype, "--data-binary", "@" + tmp.name]
     try:
-        for attempt in range(3):
+        for attempt in range(8):
             pr = subprocess.run(cmd, capture_output=True, timeout=timeout + 5)
             out = pr.stdout.decode(errors="replace")
             if not out.endswith("\n000") and out.strip():
                 break
             log({"curl_retry": attempt, "url": url[-60:], "stderr": pr.stderr.decode(errors="replace")[:300], "out": out[-200:]})
-            time.sleep(1.5)
+            time.sleep(0.7)
     finally:
         if tmp: os.unlink(tmp.name)
     txt, _, code = out.rpartition("\n")
