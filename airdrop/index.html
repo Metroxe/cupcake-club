@@ -74,6 +74,8 @@
 </style>
 <script>
 const g = id => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+const maskId = id => Q.get('mask') ? id.replace(/\+?\d[\d ]{6,}\d/g, m => '+1 ••• ••• ' + m.slice(-4)).replace(/^playground:.*/, 'Test phone') : id;
 const msel = new Set(); let members = [];
 async function pollMembers(){
   try {
@@ -87,7 +89,7 @@ async function pollMembers(){
       const row = document.createElement('div'); row.className = 'mrow' + (msel.has(m.id) ? ' sel' : '');
       const promos = (m.promos||[]).length;
       row.innerHTML = `<div class="avatar">🧁</div><div class="grow"><div class="name"></div><div class="small"></div></div><button class="reset">Reset</button>`;
-      row.querySelector('.name').textContent = (m.name ? m.name + ' · ' : '') + m.id;
+      row.querySelector('.name').textContent = (m.name ? m.name + ' · ' : '') + maskId(m.id);
       row.querySelector('.small').textContent = `Joined ${m.joinedAt.slice(11)} · coupon ${m.coupon} · ${m.stamps||0} stamps · ${promos} promo${promos===1?'':'s'} sent`;
       row.onclick = (e) => { if (e.target.classList.contains('reset')) return; msel.has(m.id) ? msel.delete(m.id) : msel.add(m.id); pollMembers(); };
       row.querySelector('.reset').onclick = async () => { if (!confirm('Reset ' + m.id + '? Their next text starts the join flow again.')) return; await fetch('/api/reset',{method:'POST',body:JSON.stringify({id:m.id})}); msel.delete(m.id); pollMembers(); };
@@ -101,7 +103,7 @@ async function pollMembers(){
       const d = document.createElement('div'); d.className = 'appr';
       d.innerHTML = `<div>🔔</div><div class="grow"><div class="name"></div><div class="small"></div></div><button class="ok">Approve</button><button class="no">Deny</button>`;
       d.querySelector('.name').textContent = 'Needs your OK: ' + a.ask;
-      d.querySelector('.small').textContent = `${a.name || a.member} said: "${a.text}" · ${a.at}`;
+      d.querySelector('.small').textContent = `${a.name || maskId(a.member)} said: "${a.text}" · ${a.at}`;
       d.querySelector('.ok').onclick = async () => { await fetch('/api/decide',{method:'POST',body:JSON.stringify({id:a.id,approve:true})}); pollMembers(); };
       d.querySelector('.no').onclick = async () => { await fetch('/api/decide',{method:'POST',body:JSON.stringify({id:a.id,approve:false})}); pollMembers(); };
       ap.appendChild(d);
@@ -150,6 +152,7 @@ async function poll(){
   try {
     const r = await (await fetch('/api/devices')).json();
     devices = r.devices || [];
+    if (Q.get('only')) devices = devices.filter(d => Q.get('only').toLowerCase().split(',').some(o => d.name.toLowerCase().includes(o.trim())));
     $('status').textContent = r.open ? 'AirDrop is open and scanning' : 'AirDrop sheet closed. Press Rescan.';
     render();
   } catch(e) { $('status').textContent = 'Server not reachable'; }
