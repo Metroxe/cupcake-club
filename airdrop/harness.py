@@ -17,6 +17,8 @@ BASE = "https://onkeiki.com"
 UA = "cupcake-club/1.0"
 MAPS = "https://www.google.com/maps/dir/?api=1&destination=322+Water+St,+Vancouver,+BC+V6B+1B6"
 COUPON = os.path.join(ROOT, "assets", "coupon.png")
+GIFT = os.path.join(ROOT, "gift", "site", "gift.usdz")   # Shan's 3D present (opens in AR on iPhone)
+GIFT_PAGE = "https://santa.litchamber.com"
 MODEL = os.environ.get("CC_MODEL", "anthropic/claude-haiku-4.5")
 
 
@@ -89,11 +91,12 @@ def http(method, url, token=None, body=None, raw=None, ctype="application/json",
 
 # ---------- LLM ----------
 SYSTEM = """You are Cupcake Club, the texting agent for a cupcake shop at 322 Water St, Vancouver (Gastown).
-The person texting is already a member and already got their free-cupcake QR coupon (code {coupon}).
+The person texting is already a member and already got their Santa Drop gift and free-cupcake QR coupon (code {coupon}).
 Help with: flavors (vanilla bean, double chocolate, red velvet, salted caramel, lemon, seasonal peppermint),
 hours (8am to 8pm daily), pre-orders for pickup (get flavor, quantity, pickup time, then confirm back),
 loyalty (every purchase = 1 stamp, 6 stamps = free half-dozen; this member has {stamps} stamps),
-directions (always give this link: {maps}), and today's members-only deal: 2-for-1 red velvet after 5pm.
+directions (always give this link: {maps}), and the Santa Drop holiday promotion: members got a free cupcake
+(gift page {gift}) and today's members-only deal is 2-for-1 red velvet after 5pm.
 Keep replies to 1-3 short, warm sentences, answer first. Plain text, no markdown.
 If they ask for anything only the owner can grant (a discount over 20%, a refund, a free item beyond the
 welcome cupcake, a custom large order), do NOT promise it. Reply that you're checking with the owner, and
@@ -102,8 +105,8 @@ If they say they bought something, add a final line [[STAMP]] so the stamp is co
 
 
 def llm(member, history, text):
-    msgs = [{"role": "system", "content": SYSTEM.format(coupon=member.get("coupon", "CC-7K2P"),
-                                                        stamps=member.get("stamps", 0), maps=MAPS)}]
+    msgs = [{"role": "system", "content": SYSTEM.format(coupon=member.get("coupon", "SD-7K2P"),
+                                                        stamps=member.get("stamps", 0), maps=MAPS, gift=GIFT_PAGE)}]
     for h in history[-12:]:
         role = "assistant" if (h.get("role") in ("assistant", "agent") or h.get("direction") == "outbound") else "user"
         c = h.get("text") or h.get("content") or ""
@@ -145,10 +148,10 @@ def send_text(turn, text, key):
     return c, r
 
 
-def send_image(turn, path, key):
+def send_image(turn, path, key, ctype="image/png", filename=None):
     url = turn["keiki"]["turnUrl"]
-    code, up = http("POST", url + "/attachments?filename=" + os.path.basename(path), token=turn["turnToken"],
-                    raw=open(path, "rb").read(), ctype="image/png")
+    code, up = http("POST", url + "/attachments?filename=" + (filename or os.path.basename(path)), token=turn["turnToken"],
+                    raw=open(path, "rb").read(), ctype=ctype)
     if code not in (200, 201):
         log({"upload_error": code, "r": up})
         return code, up
@@ -184,15 +187,17 @@ def handle(turn):
     # 2. New member (or reset): welcome + coupon photo.
     if member is None:
         member = {"id": cid, "name": contact_name(turn), "joinedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
-                  "coupon": "CC-7K2P", "stamps": 0, "promos": [], "last": text}
+                  "coupon": "SD-7K2P", "stamps": 0, "promos": [], "last": text}
         with lock:
             state["members"][cid] = member
         save()
-        send_text(turn, "You're in! 🧁 Welcome to Cupcake Club. Here's your free cupcake: show this QR code at "
-                        f"the counter at 322 Water St, Gastown. Directions: {MAPS}", f"{tid}-welcome")
+        send_text(turn, "Ho ho ho! 🎅 You're in Cupcake Club, and Santa dropped you a gift. Tap the box to open it, "
+                        f"or unwrap it with music at {GIFT_PAGE}. Inside: one free cupcake, show the QR at "
+                        f"322 Water St, Gastown. Directions: {MAPS}", f"{tid}-welcome")
+        g, _ = send_image(turn, GIFT, f"{tid}-gift", ctype="model/vnd.usdz+zip", filename="santa-gift.usdz")
         c, r = send_image(turn, COUPON, f"{tid}-coupon")
         if c not in (200, 201):
-            send_text(turn, "Your coupon code is CC-7K2P 🎟️", f"{tid}-coupon-fallback")
+            send_text(turn, "Your free-cupcake code is SD-7K2P 🎟️ (show it at the counter)", f"{tid}-coupon-fallback")
         return
 
     # 3. Existing member: LLM reply, with approval + stamp markers.

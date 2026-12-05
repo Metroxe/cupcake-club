@@ -2,7 +2,7 @@ import AppKit
 let S: CGFloat = 512
 let img = NSImage(size: NSSize(width: S, height: S))
 img.lockFocus()
-let bg = NSGradient(colors: [NSColor(red: 1.0, green: 0.55, blue: 0.75, alpha: 1), NSColor(red: 0.62, green: 0.36, blue: 0.98, alpha: 1)])!
+let bg = NSGradient(colors: [NSColor(red: 0.86, green: 0.16, blue: 0.18, alpha: 1), NSColor(red: 0.08, green: 0.42, blue: 0.24, alpha: 1)])!
 bg.draw(in: NSRect(x: 0, y: 0, width: S, height: S), angle: -60)
 // sprinkles
 let colors: [NSColor] = [.white, .systemYellow, .systemTeal, .systemOrange]
