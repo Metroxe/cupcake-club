@@ -1,0 +1,9 @@
+{
+  // Santa Drop gift page: static files in site/, served at https://santa.litchamber.com
+  // Deploy: npx wrangler deploy   (from this folder)
+  "name": "santa-drop",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "site" },
+  "routes": [{ "pattern": "santa.litchamber.com", "custom_domain": true }],
+  "workers_dev": true
+}

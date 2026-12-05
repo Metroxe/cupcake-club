@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cupcake Club AirDrop control panel. Run: python3 server.py  -> http://localhost:8787"""
+"""Santa Drop AirDrop control panel. Run: python3 server.py  -> http://localhost:8787"""
 import json, os, subprocess, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -54,5 +54,5 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     start_helper()
-    print("Cupcake Club control panel: http://localhost:8787")
+    print("Santa Drop control panel: http://localhost:8787")
     ThreadingHTTPServer(("127.0.0.1", 8787), H).serve_forever()

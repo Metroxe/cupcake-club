@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Santa Drop · a gift for you</title>
+<meta name="description" content="Santa dropped you a gift. Tap to unwrap it, then show the coupon at the counter.">
+<meta property="og:title" content="🎁 Santa dropped you a gift">
+<meta property="og:description" content="Tap to unwrap it. One free cupcake at 322 Water St, Vancouver.">
+<meta property="og:image" content="https://santa.litchamber.com/preview.png">
+<meta property="og:url" content="https://santa.litchamber.com/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="preview.png">
+<style>
+  :root { --red:#c8102e; --green:#0f5b35; --gold:#f5c84b; --ink:#fff8ee; --night:#0b1626; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; }
+  body { min-height:100svh; background:radial-gradient(900px 520px at 50% -10%, #3a1020, var(--night) 70%); color:var(--ink);
+         font:17px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; text-align:center; overflow-x:hidden; }
+  .snow { position:fixed; inset:0; pointer-events:none; z-index:0; }
+  main { position:relative; z-index:1; max-width:460px; margin:0 auto; padding:calc(24px + env(safe-area-inset-top)) 20px 40px; }
+  .eyebrow { letter-spacing:.18em; text-transform:uppercase; font-size:12px; color:var(--gold); font-weight:700; }
+  h1 { font-size:32px; line-height:1.1; margin:8px 0 4px; letter-spacing:-.02em; transition:opacity .3s; }
+  .sub { color:#cfd6e2; margin:0 0 6px; min-height:1.45em; }
+  #stage { position:relative; width:100%; aspect-ratio:1/1.08; margin:0 auto; cursor:pointer; touch-action:manipulation;
+           background:url(preview.png) center/62% no-repeat; }
+  #stage.live { background:none; }
+  #stage canvas { display:block; width:100%; height:100%; }
+  .tap { position:absolute; left:50%; bottom:6%; transform:translateX(-50%); background:#ffffffe8; color:#14202e; font-weight:800;
+         font-size:15px; padding:9px 16px; border-radius:999px; white-space:nowrap; animation:pulse 1.6s ease-in-out infinite; pointer-events:none; }
+  @keyframes pulse { 50% { transform:translateX(-50%) scale(1.06); } }
+  .opened .tap { display:none; }
+  #sound { position:absolute; right:4px; top:4px; width:40px; height:40px; border-radius:50%; border:0; background:#ffffff18; color:var(--ink);
+           font-size:18px; display:none; }
+  .opened #sound { display:block; }
+  .btn { display:block; margin:14px auto 0; width:100%; padding:16px; border-radius:16px; border:0; font-weight:800; font-size:17px;
+         background:linear-gradient(90deg,var(--red),#e2453b); color:white; text-decoration:none; font-family:inherit; }
+  .btn.ghost { background:#ffffff12; color:var(--ink); margin-top:10px; font-weight:700; }
+  .ar { display:none; align-items:center; justify-content:center; gap:10px; }
+  .ar img { width:34px; height:34px; border-radius:8px; }
+  #coupon { display:none; margin-top:18px; }
+  #coupon.show { display:block; animation:rise .7s cubic-bezier(.2,.9,.3,1.2); }
+  #coupon > img { width:100%; border-radius:22px; box-shadow:0 18px 50px #0008; }
+  @keyframes rise { from { opacity:0; transform:translateY(40px) scale(.94); } }
+  footer { margin-top:26px; font-size:13px; color:#8792a3; }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/" } }</script>
+</head>
+<body>
+<canvas class="snow" id="snow"></canvas>
+<main>
+  <div class="eyebrow">Santa Drop</div>
+  <h1 id="title">Santa dropped you a gift</h1>
+  <p class="sub" id="sub">Tap the present to unwrap it. Sound on 🔔</p>
+
+  <div id="stage" role="button" aria-label="Unwrap the present">
+    <span class="tap">Tap to unwrap</span>
+    <button id="sound" aria-label="Mute music">🔊</button>
+  </div>
+
+  <section id="coupon" aria-live="polite">
+    <img src="coupon.png" alt="Coupon: one free cupcake. Show this at the counter. Code SD-7K2P, 322 Water St, Vancouver.">
+    <a class="btn" href="coupon.png" download="santa-drop-coupon.png">Save my coupon</a>
+    <!-- rel="ar" + <img> first child: iOS opens the .usdz straight in AR Quick Look -->
+    <a class="btn ghost ar" id="ar" rel="ar" href="gift.usdz"><img src="preview.png" alt="">See the gift in your room</a>
+    <a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination=322+Water+St,+Vancouver,+BC+V6B+1B6">Directions to 322 Water St</a>
+  </section>
+
+  <footer>Santa Drop · gifts dropped by AirDrop and text.</footer>
+</main>
+
+<script>
+/* ---------- shared: sound (Web Audio, synthesized; "Jingle Bells" is public domain) ---------- */
+window.SantaAudio = (() => {
+  let ctx, master, muted = false;
+  const start = () => {
+    if (ctx) return ctx.resume();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // iOS: play even on silent switch
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
+  };
+  const bell = (f, at, g = 0.22, decay = 1.4) => {
+    [[1, 1], [2.76, .45], [5.4, .22], [8.93, .1]].forEach(([m, a]) => {
+      const o = ctx.createOscillator(), v = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f * m;
+      v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(g * a, at + 0.005);
+      v.gain.exponentialRampToValueAtTime(0.0001, at + decay / m ** 0.3);
+      o.connect(v).connect(master); o.start(at); o.stop(at + decay + 0.1);
+    });
+  };
+  const note = (f, at, dur, type = 'triangle', g = 0.16) => {
+    const o = ctx.createOscillator(), v = ctx.createGain();
+    o.type = type; o.frequency.value = f;
+    v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(g, at + 0.012);
+    v.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(dur * 0.95, 0.12));
+    o.connect(v).connect(master); o.start(at); o.stop(at + dur + 0.05);
+  };
+  let noiseBuf;
+  const jingle = (at) => {   // sleigh-bell shake: short bright noise burst
+    if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), v = ctx.createGain();
+    s.buffer = noiseBuf; hp.type = 'highpass'; hp.frequency.value = 7000;
+    v.gain.setValueAtTime(0.09, at); v.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+    s.connect(hp).connect(v).connect(master); s.start(at); s.stop(at + 0.12);
+  };
+  const N = { C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, C3: 130.81, D3: 146.83, F3: 174.61, G3: 196.0 };
+  const A = [['E5',1],['E5',1],['E5',2], ['E5',1],['E5',1],['E5',2], ['E5',1],['G5',1],['C5',1.5],['D5',.5], ['E5',4],
+             ['F5',1],['F5',1],['F5',1.5],['F5',.5], ['F5',1],['E5',1],['E5',1],['E5',.5],['E5',.5]];
+  const tune = [...A, ['E5',1],['D5',1],['D5',1],['E5',1], ['D5',2],['G5',2], ...A, ['G5',1],['G5',1],['F5',1],['D5',1], ['C5',4]];
+  const bass = ['C3','C3','C3','C3','F3','C3','D3','G3','C3','C3','C3','C3','F3','C3','G3','C3'];
+  return {
+    start,
+    dings() { start(); const t = ctx.currentTime + 0.02; bell(1318.5, t); bell(1568, t + 0.18); bell(2093, t + 0.36, 0.26, 2.2); },
+    song(delay = 1.0) {
+      const beat = 0.21, t0 = ctx.currentTime + delay; let t = t0;
+      for (const [n, d] of tune) { note(N[n], t, d * beat); note(N[n] * 2, t, d * beat, 'sine', 0.035); t += d * beat; }
+      bass.forEach((n, i) => { for (let b = 0; b < 4; b += 2) note(N[n], t0 + (i * 4 + b) * beat, 2 * beat, 'sine', 0.13); });
+      for (let b = 0; b < 64; b++) jingle(t0 + b * beat);
+      bell(2093, t + 0.05, 0.2, 2.5);
+    },
+    toggle() { if (!ctx) return false; muted = !muted; master.gain.setTargetAtTime(muted ? 0 : 0.55, ctx.currentTime, 0.05); return muted; },
+  };
+})();
+
+/* ---------- shared: reveal the coupon ---------- */
+window.revealCoupon = () => {
+  const c = document.getElementById('coupon'); if (c.classList.contains('show')) return;
+  c.classList.add('show');
+  const a = document.createElement('a');
+  if (a.relList && a.relList.supports && a.relList.supports('ar')) document.getElementById('ar').style.display = 'flex';
+  setTimeout(() => c.scrollIntoView({ behavior: 'smooth', block: 'start' }), 900);
+};
+document.getElementById('sound').addEventListener('click', e => {
+  e.stopPropagation(); e.currentTarget.textContent = SantaAudio.toggle() ? '🔇' : '🔊';
+});
+
+/* ---------- fallback if 3D can't load: tap still plays music and shows the coupon ---------- */
+document.getElementById('stage').addEventListener('click', () => {
+  if (window.__gift3d) return;
+  document.body.classList.add('opened'); SantaAudio.dings(); SantaAudio.song(0.9); window.revealCoupon();
+});
+
+/* ---------- snowfall ---------- */
+(() => {
+  const cv = document.getElementById('snow'), ctx = cv.getContext('2d'); let W, H; const flakes = [];
+  const size = () => { W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio; };
+  size(); addEventListener('resize', size);
+  for (let i = 0; i < 70; i++) flakes.push({ x: Math.random(), y: Math.random(), r: Math.random() * 2 + 1, s: Math.random() * .4 + .2 });
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  (function tick() {
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#ffffffb0';
+    for (const f of flakes) {
+      if (!still) { f.y += f.s / 400; f.x += Math.sin(f.y * 20) / 3000; if (f.y > 1) { f.y = 0; f.x = Math.random(); } }
+      ctx.beginPath(); ctx.arc(f.x * W, f.y * H, f.r * devicePixelRatio, 0, 7); ctx.fill();
+    }
+    if (!still) requestAnimationFrame(tick);
+  })();
+})();
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement); stage.classList.add('live'); window.__gift3d = true;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+const camFrom = new THREE.Vector3(0, 3.1, 8.2), camTo = new THREE.Vector3(0, 3.0, 7.4);
+camera.position.copy(camFrom);
+const look = new THREE.Vector3(0, 1.35, 0);
+
+scene.add(new THREE.HemisphereLight(0xfff1e0, 0x1a2a44, 1.15));
+const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 6, 4); key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -3, right: 3, top: 4, bottom: -2 }); scene.add(key);
+const rim = new THREE.PointLight(0xff5577, 14, 12); rim.position.set(-3, 2.5, -2.5); scene.add(rim);
+const warm = new THREE.PointLight(0xffd27a, 0, 6); warm.position.set(0, 1.8, 0.6); scene.add(warm);   // glows when the box opens
+const floor = new THREE.Mesh(new THREE.CircleGeometry(3, 48), new THREE.ShadowMaterial({ opacity: 0.35 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, ...o });
+const red = std(0xb3121f), redDark = std(0x9c0f1b), gold = std(0xf2c14e, { metalness: 0.8, roughness: 0.28 });
+const mesh = (geo, mat, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
+
+/* gift box */
+const gift = new THREE.Group(); scene.add(gift);
+mesh(new RoundedBoxGeometry(2, 1.5, 2, 4, 0.06), red, gift, 0, 0.75, 0);
+mesh(new THREE.BoxGeometry(0.32, 1.52, 2.02), gold, gift, 0, 0.75, 0);
+mesh(new THREE.BoxGeometry(2.02, 1.52, 0.32), gold, gift, 0, 0.75, 0);
+const lid = new THREE.Group(); lid.position.y = 1.5; gift.add(lid);
+mesh(new RoundedBoxGeometry(2.16, 0.36, 2.16, 4, 0.05), redDark, lid, 0, 0.18, 0);
+mesh(new THREE.BoxGeometry(0.32, 0.38, 2.18), gold, lid, 0, 0.18, 0);
+mesh(new THREE.BoxGeometry(2.18, 0.38, 0.32), gold, lid, 0, 0.18, 0);
+for (const s of [-1, 1]) { const l = mesh(new THREE.TorusGeometry(0.3, 0.085, 16, 40), gold, lid, s * 0.3, 0.6, 0); l.rotation.set(0, 0, s * 0.55); l.scale.set(1, 0.8, 1); }
+mesh(new THREE.SphereGeometry(0.14, 24, 16), gold, lid, 0, 0.42, 0);
+for (const s of [-1, 1]) { const t = mesh(new THREE.BoxGeometry(0.14, 0.5, 0.04), gold, lid, s * 0.16, 0.25, 0.08); t.rotation.z = s * 0.5; }
+
+/* cupcake (hidden in the box until it pops) */
+const cupcake = new THREE.Group(); cupcake.visible = false; cupcake.position.y = 0.3; gift.add(cupcake);
+const wrapGeo = new THREE.CylinderGeometry(0.58, 0.44, 0.72, 96, 1, true);
+{ const p = wrapGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + 0.04 * Math.cos(a * 22); p.setX(i, x * k); p.setZ(i, z * k); } wrapGeo.computeVertexNormals(); }
+mesh(wrapGeo, std(0xf4b6cc, { side: THREE.DoubleSide, roughness: 0.55 }), cupcake, 0, 0.36, 0);
+mesh(new THREE.CircleGeometry(0.44, 32), std(0xf4b6cc), cupcake, 0, 0.001, 0).rotation.x = -Math.PI / 2;
+const cake = mesh(new THREE.SphereGeometry(0.6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), std(0x8a5a3b, { roughness: 0.8 }), cupcake, 0, 0.7, 0); cake.scale.y = 0.35;
+const frost = std(0xfff0f5, { roughness: 0.55 });
+[[0.47, 0.19, 0.9], [0.33, 0.16, 1.1], [0.18, 0.13, 1.27]].forEach(([R, r, y]) => { mesh(new THREE.TorusGeometry(R, r, 20, 56), frost, cupcake, 0, y, 0).rotation.x = Math.PI / 2; });
+mesh(new THREE.ConeGeometry(0.13, 0.28, 24), frost, cupcake, 0, 1.44, 0);
+mesh(new THREE.SphereGeometry(0.14, 24, 16), std(0xd0102a, { roughness: 0.2 }), cupcake, 0, 1.64, 0);
+const stem = mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.26), std(0x2f5e1e), cupcake, 0.04, 1.84, 0); stem.rotation.z = -0.35;
+{ const n = 90, sp = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.022, 0.07, 4, 8), std(0xffffff, { roughness: 0.4 }), n), m = new THREE.Object3D(), cols = [0xff4d6d, 0xffd166, 0x06d6a0, 0x4cc9f0, 0xffffff];
+  for (let i = 0; i < n; i++) { const u = Math.random(), a = Math.random() * Math.PI * 2, r = 0.66 - 0.48 * u;
+    m.position.set(Math.cos(a) * r, 0.98 + 0.36 * u, Math.sin(a) * r); m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3); m.updateMatrix();
+    sp.setMatrixAt(i, m.matrix); sp.setColorAt(i, new THREE.Color(cols[i % cols.length])); }
+  cupcake.add(sp); }
+
+/* confetti */
+const CN = 180, confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.07, 0.13), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6 }), CN);
+const cv = [], dummy = new THREE.Object3D(), ccols = [0xc8102e, 0xf5c84b, 0x0f8a4c, 0xffffff, 0xff7ab8];
+for (let i = 0; i < CN; i++) { confetti.setColorAt(i, new THREE.Color(ccols[i % ccols.length])); cv.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3() }); dummy.scale.setScalar(0); dummy.updateMatrix(); confetti.setMatrixAt(i, dummy.matrix); }
+scene.add(confetti);
+const burst = () => cv.forEach(c => { const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 3.5;
+  c.p.set(0, 1.7, 0); c.v.set(Math.cos(a) * s * 0.45, 4 + Math.random() * 3.5, Math.sin(a) * s * 0.45);
+  c.r.set(Math.random() * 6, Math.random() * 6, Math.random() * 6); c.w.set(Math.random() * 12 - 6, Math.random() * 12 - 6, Math.random() * 12 - 6); });
+
+/* sizing */
+const resize = () => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+new ResizeObserver(resize).observe(stage); resize();
+
+/* tap to open */
+let openedAt = -1, burstDone = false, couponShown = false;
+const clock = new THREE.Clock();
+stage.addEventListener('click', () => {
+  if (openedAt >= 0) return;
+  openedAt = clock.getElapsedTime(); document.body.classList.add('opened');
+  SantaAudio.dings(); SantaAudio.song(1.05);
+  document.getElementById('sub').textContent = 'Ho ho ho!';
+});
+
+const easeOut = k => 1 - (1 - k) ** 3;
+const elastic = k => k <= 0 ? 0 : k >= 1 ? 1 : 2 ** (-10 * k) * Math.sin((k * 10 - 0.75) * (2 * Math.PI) / 3) + 1;
+const clamp = k => Math.min(1, Math.max(0, k));
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), time = clock.getElapsedTime();
+  if (openedAt < 0) {
+    gift.rotation.y = Math.sin(time * 0.6) * 0.35; gift.position.y = Math.abs(Math.sin(time * 1.6)) * 0.06;
+    lid.rotation.z = Math.sin(time * 9) * 0.02 * (Math.sin(time * 1.3) > 0.7 ? 1 : 0);   // little rattles
+  } else {
+    const t = time - openedAt;
+    gift.rotation.y += (0 - gift.rotation.y) * 0.12; gift.position.y *= 0.85;
+    gift.rotation.z = t < 0.6 ? Math.sin(t * 42) * 0.06 * (1 - t / 0.6) : 0;
+    const k = clamp((t - 0.6) / 1.0);   // lid flies off
+    if (k > 0) { lid.position.set(k * 0.6, 1.5 + easeOut(k) * 2.6, -k * 1.8); lid.rotation.set(-k * 1.3, 0, -k * 0.9); lid.scale.setScalar(1 - Math.max(0, k - 0.75) * 4); lid.visible = k < 1; }
+    if (t > 0.7 && !burstDone) { burstDone = true; burst(); }
+    const c = clamp((t - 0.85) / 1.1);   // cupcake pops
+    if (c > 0) { cupcake.visible = true; cupcake.scale.setScalar(Math.max(0.001, elastic(c))); cupcake.position.y = 0.3 + easeOut(c) * 1.3 + (c >= 1 ? Math.sin(time * 2) * 0.05 : 0); cupcake.rotation.y += dt * 0.6; }
+    warm.intensity = Math.min(10, t * 8) * (t < 0.6 ? 0 : 1);
+    camera.position.lerpVectors(camFrom, camTo, easeOut(clamp(t / 2)));
+    if (t > 2.2 && !couponShown) { couponShown = true; document.getElementById('title').textContent = 'One free cupcake, from Santa'; document.getElementById('sub').textContent = 'Show the coupon at the counter 👇'; window.revealCoupon(); }
+  }
+  if (burstDone) cv.forEach((c, i) => {
+    c.v.y -= 9 * dt; c.v.multiplyScalar(0.985); c.p.addScaledVector(c.v, dt); c.r.addScaledVector(c.w, dt);
+    if (c.p.y < 0.02) { c.p.y = 0.02; c.v.set(0, 0, 0); c.w.set(0, 0, 0); }
+    dummy.position.copy(c.p); dummy.rotation.set(c.r.x, c.r.y, c.r.z); dummy.scale.setScalar(1); dummy.updateMatrix(); confetti.setMatrixAt(i, dummy.matrix);
+  });
+  confetti.instanceMatrix.needsUpdate = true;
+  camera.lookAt(look);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
