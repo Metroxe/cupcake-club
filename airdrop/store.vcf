@@ -5,6 +5,9 @@ FN:Text K-HJJL2M to join Cupcake Club
 ORG:Cupcake Club
 TEL;type=CELL;type=VOICE;type=pref:+17796251378
 URL;type=Join:sms:+17796251378&body=K-HJJL2M
+item2.URL:https://www.google.com/maps/dir/?api=1&destination=322+Water+St,+Vancouver,+BC+V6B+1B6
+item2.X-ABLabel:Directions
+ADR;type=WORK:;;322 Water St;Vancouver;BC;V6B 1B6;Canada
 NOTE:Text K-HJJL2M to join Cupcake Club and get a free cupcake.
 PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQAAkACQAAD/4QB0RXhpZgAATU0AKgAA
  AAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAA
