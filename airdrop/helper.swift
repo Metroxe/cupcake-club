@@ -7,7 +7,7 @@ import AppKit
 import ApplicationServices
 
 setvbuf(stdout, nil, _IOLBF, 0)
-let file = URL(fileURLWithPath: CommandLine.arguments[1])
+var file = URL(fileURLWithPath: CommandLine.arguments[1])
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 
@@ -16,8 +16,9 @@ var pressed: [String: String] = [:]   // id -> "sending"
 var service: NSSharingService?
 
 final class D: NSObject, NSSharingServiceDelegate {
-    func sharingService(_ s: NSSharingService, didShareItems items: [Any]) { sheetOpen = false }
-    func sharingService(_ s: NSSharingService, didFailToShareItems items: [Any], error: Error) { sheetOpen = false }
+    // Only the current sheet's end counts: a sheet we closed to switch files reports late.
+    func sharingService(_ s: NSSharingService, didShareItems items: [Any]) { if s === service { sheetOpen = false } }
+    func sharingService(_ s: NSSharingService, didFailToShareItems items: [Any], error: Error) { if s === service { sheetOpen = false } }
 }
 let d = D()
 
@@ -54,8 +55,11 @@ func handle(_ line: String) {
     let cmd = line.split(separator: " ", maxSplits: 1).map(String.init)
     switch cmd.first ?? "" {
     case "open":
-        if !sheetOpen || devicesWindowMissing() { pressed = [:]; openSheet() }
-        reply(["ok": true])
+        // "open" reopens the sheet if closed; "open <path>" switches the file being shared.
+        if cmd.count > 1 && cmd[1] != file.path {
+            file = URL(fileURLWithPath: cmd[1]); pressed = [:]; closeSheets(); openSheet()
+        } else if !sheetOpen || devicesWindowMissing() { pressed = [:]; openSheet() }
+        reply(["ok": true, "file": file.path])
     case "list":
         let list = devices().map { ["id": $0.id, "name": $0.name, "state": pressed[$0.id] ?? ""] }
         reply(["open": sheetOpen && !devicesWindowMissing(), "devices": list])
@@ -74,6 +78,17 @@ func handle(_ line: String) {
     default:
         reply(["error": "unknown command"])
     }
+}
+/// Dismiss any open share sheet so a new one (for another file) can open.
+func closeSheets() {
+    walk(AXUIElementCreateApplication(getpid())) { e in
+        guard (attr(e, kAXRoleAttribute) as? String) == "AXButton" else { return }
+        let t = (attr(e, kAXTitleAttribute) as? String) ?? (attr(e, kAXDescriptionAttribute) as? String) ?? ""
+        if ["Done", "Cancel"].contains(t) { AXUIElementPerformAction(e, kAXPressAction as CFString) }
+    }
+    for w in NSApp.windows where w.isVisible { w.orderOut(nil) }
+    sheetOpen = false
+    RunLoop.current.run(until: Date().addingTimeInterval(0.5))
 }
 func devicesWindowMissing() -> Bool {
     var found = false

@@ -7,3 +7,5 @@ airdrop/*.log
 airdrop/members.json
 *.out
 __pycache__/
+airdrop/seen.json
+airdrop/promo

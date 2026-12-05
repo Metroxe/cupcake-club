@@ -29,6 +29,8 @@
   .name { font-weight:650; word-break:break-word; }
   .state { font-size:13px; color:var(--mute); }
   .state.sending { color:var(--ok); }
+  .seen { font-size:12px; color:var(--mute); margin-top:2px; }
+  .back { display:inline-block; font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px; background:#ffd16633; color:#ffd166; margin-left:6px; }
   .empty { color:var(--mute); padding:40px 32px; }
   .dot { width:9px; height:9px; border-radius:50%; background:var(--ok); display:inline-block; margin-right:6px; animation:p 1.4s infinite; }
   @keyframes p { 50% { opacity:.3 } }
@@ -45,6 +47,8 @@
 <div class="bar">
   <button class="primary" id="sendSel" disabled>Send to selected</button>
   <button class="ghost" id="sendAll" disabled>Send to all</button>
+  <button class="primary" id="promoDrop" disabled>AirDrop promo to selected</button>
+  <button class="ghost" id="promoBack" disabled>Promo to returning</button>
   <button class="ghost" id="clear">Clear selection</button>
   <button class="ghost" id="reopen">Rescan</button>
   <span class="count" id="count"></span>
@@ -127,6 +131,7 @@ const sel = new Set();
 let devices = [];
 const $ = id => document.getElementById(id);
 
+function hm(t){ return t ? new Date(t*1000).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : ''; }
 function initials(n){ return n.replace(/[’'`]s .*/,'').split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase(); }
 
 function render(){
@@ -136,7 +141,10 @@ function render(){
     const el = document.createElement('div');
     el.className = 'dev' + (sel.has(d.id) ? ' sel' : '');
     const dup = devices.filter(x=>x.name===d.name).length > 1 ? ` (${+d.id.split('#').pop()+1})` : '';
-    el.innerHTML = `<div class="avatar">${initials(d.name)}</div><div><div class="name"></div><div class="state ${d.state}">${d.state==='sending'?'Card sent ✓':'Tap to select'}</div></div>`;
+    const last = (d.sent||[]).slice(-1)[0];
+    const st = last ? (last.kind === 'promo' ? 'Promo sent ✓' : 'Card sent ✓') + ' ' + hm(last.at) : 'Tap to select';
+    const seenTxt = d.visits > 1 ? `Visit #${d.visits} · first seen ${hm(d.first)}` : (d.first ? `First seen ${hm(d.first)}` : '');
+    el.innerHTML = `<div class="avatar">${initials(d.name)}</div><div><div class="name"></div><div class="state ${last?'sending':''}">${st}</div><div class="seen">${seenTxt}${d.visits>1?'<span class="back">RETURNING</span>':''}</div></div>`;
     el.querySelector('.name').textContent = d.name + dup;
     el.onclick = () => { sel.has(d.id) ? sel.delete(d.id) : sel.add(d.id); render(); };
     g.appendChild(el);
@@ -145,6 +153,11 @@ function render(){
   $('sendSel').disabled = !sel.size;
   $('sendSel').textContent = sel.size ? `Send to ${sel.size} selected` : 'Send to selected';
   $('sendAll').disabled = !devices.length;
+  $('promoDrop').disabled = !sel.size;
+  $('promoDrop').textContent = sel.size ? `AirDrop promo to ${sel.size} selected` : 'AirDrop promo to selected';
+  const back = devices.filter(d => d.visits > 1);
+  $('promoBack').disabled = !back.length;
+  $('promoBack').textContent = back.length ? `Promo to ${back.length} returning` : 'Promo to returning';
   $('count').textContent = `${devices.length} nearby`;
 }
 
@@ -153,14 +166,15 @@ async function poll(){
     const r = await (await fetch('/api/devices')).json();
     devices = r.devices || [];
     if (Q.get('only')) devices = devices.filter(d => Q.get('only').toLowerCase().split(',').some(o => d.name.toLowerCase().includes(o.trim())));
-    $('status').textContent = r.open ? 'AirDrop is open and scanning' : 'AirDrop sheet closed. Press Rescan.';
+    $('status').textContent = r.open ? `AirDrop is open and scanning · sharing the ${r.mode === 'promo' ? 'promo image' : 'contact card'}` : 'AirDrop sheet closed. Press Rescan.';
     render();
   } catch(e) { $('status').textContent = 'Server not reachable'; }
 }
 
-async function send(ids){
+async function send(ids, kind='card'){
   if (!ids.length) return;
-  const r = await (await fetch('/api/send',{method:'POST',body:JSON.stringify({ids})})).json();
+  $('status').textContent = kind === 'promo' ? 'Sending the promo by AirDrop…' : 'Sending the card by AirDrop…';
+  const r = await (await fetch('/api/send',{method:'POST',body:JSON.stringify({ids, kind})})).json();
   sel.clear(); await poll();
   if (r.missing && r.missing.length) alert('Moved out of range: ' + r.missing.join(', '));
 }
@@ -168,6 +182,8 @@ async function send(ids){
 $('sendSel').onclick = () => send([...sel]);
 $('sendAll').onclick = () => { if (confirm(`Send the Cupcake Club card to all ${devices.length} nearby devices?`)) send(devices.filter(d=>d.state!=='sending').map(d=>d.id)); };
 $('clear').onclick = () => { sel.clear(); render(); };
+$('promoDrop').onclick = () => send([...sel], 'promo');
+$('promoBack').onclick = () => { const b = devices.filter(d => d.visits > 1); if (confirm(`AirDrop the promo to ${b.length} returning visitor(s)?`)) send(b.map(d=>d.id), 'promo'); };
 $('reopen').onclick = async () => { await fetch('/api/open',{method:'POST'}); poll(); };
 poll(); setInterval(poll, 1500);
 </script>

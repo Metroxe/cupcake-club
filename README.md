@@ -11,6 +11,9 @@ sh scripts/start.sh     # or /start in Claude Code; /stop and /reset too
 ```
 
 The panel lists everyone in AirDrop range. Pick people (or "Send to all") and it sends `store.vcf`.
+It also remembers every device it sees (`airdrop/seen.json`). A device that leaves for 2+ minutes and comes back
+counts as a new visit and is marked RETURNING; "AirDrop promo" sends `assets/promo.png` (offer + a QR that opens
+Messages with the join code). Set `CC_VISIT_GAP=30` for a shorter gap while filming.
 The terminal running it needs Accessibility permission (System Settings > Privacy & Security > Accessibility).
 
 - `airdrop/store.vcf`: the contact card (name, logo photo, Keiki number, join link)
