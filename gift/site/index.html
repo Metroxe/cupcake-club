@@ -48,6 +48,18 @@
   body.capture .snow, body.capture main > :not(#stage), body.capture .tap, body.capture #sound { display:none !important; }
   body.capture main { max-width:none; padding:0; }
   body.capture #stage { width:100vw; height:100vh; aspect-ratio:auto; }
+  /* ?bubble=1: live Keiki Vault card inside an iMessage bubble (no scrolling, everything fits) */
+  body.bubble { height:100vh; overflow:hidden; background:radial-gradient(70% 60% at 50% 40%, #3a1325, #0b1626 75%); }
+  body.bubble .snow, body.bubble main > :not(#stage), body.bubble #sound { display:none !important; }
+  body.bubble main { max-width:none; padding:0; }
+  body.bubble #stage { width:100vw; height:100vh; aspect-ratio:auto; }
+  body.bubble .tap { bottom:8%; font-size:14px; }
+  #bubbleCard { display:none; position:absolute; left:50%; bottom:5%; transform:translateX(-50%); width:min(92%, 340px);
+                background:#fff8eef2; color:#14202e; border-radius:16px; padding:10px 14px; text-align:left; font-size:14px; line-height:1.3;
+                box-shadow:0 10px 30px #0008; }
+  #bubbleCard b { color:#c8102e; font-size:16px; display:block; }
+  #bubbleCard a { display:inline-block; margin-top:6px; background:#c8102e; color:#fff; text-decoration:none; font-weight:800; padding:6px 12px; border-radius:999px; }
+  body.bubble.revealed #bubbleCard { display:block; animation:rise .6s cubic-bezier(.2,.9,.3,1.2); }
 </style>
 <script type="importmap">{ "imports": {
   "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
@@ -63,6 +75,8 @@
   <div id="stage" role="button" aria-label="Unwrap the present">
     <span class="tap">Tap to unwrap</span>
     <button id="sound" aria-label="Mute music">🔊</button>
+    <div id="bubbleCard"><b>🧁 One free cupcake</b>Show code <strong>SD-7K2P</strong> at 322 Water St, Vancouver.<br>
+      <a href="https://santa.litchamber.com/#coupon" target="_blank" rel="noopener">Open coupon</a></div>
   </div>
 
   <section id="coupon" aria-live="polite">
@@ -130,7 +144,10 @@ window.SantaAudio = (() => {
 })();
 
 /* ---------- shared: reveal the coupon ---------- */
+const BUBBLE = new URLSearchParams(location.search).has('bubble');
+if (BUBBLE) document.body.classList.add('bubble');
 window.revealCoupon = () => {
+  if (BUBBLE) { document.body.classList.add('revealed'); return; }
   const c = document.getElementById('coupon'); if (c.classList.contains('show')) return;
   c.classList.add('show');
   const a = document.createElement('a');
@@ -289,6 +306,7 @@ function step(time, dt) {
   renderer.render(scene, camera);
 }
 
+if (document.body.classList.contains('bubble')) { camFrom.set(0, 3.4, 10.4); camTo.set(0, 3.2, 9.6); look.set(0, 1.85, 0); camera.position.copy(camFrom); }
 if (CAPTURE) {
   // GIF capture: the caller steps time explicitly. The box idles, then opens at OPEN_AT seconds (no sound).
   document.body.classList.add('capture');
