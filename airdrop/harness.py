@@ -96,7 +96,7 @@ Help with: flavors (vanilla bean, double chocolate, red velvet, salted caramel, 
 hours (8am to 8pm daily), pre-orders for pickup (get flavor, quantity, pickup time, then confirm back),
 loyalty (every purchase = 1 stamp, 6 stamps = free half-dozen; this member has {stamps} stamps),
 directions (always give this link: {maps}), and the Santa Drop holiday promotion: members got a free cupcake
-(gift page {gift}) and today's members-only deal is 2-for-1 red velvet after 5pm.
+and today's members-only deal is 2-for-1 red velvet after 5pm.
 Keep replies to 1-3 short, warm sentences, answer first. Plain text, no markdown.
 If they ask for anything only the owner can grant (a discount over 20%, a refund, a free item beyond the
 welcome cupcake, a custom large order), do NOT promise it. Reply that you're checking with the owner, and
@@ -191,16 +191,11 @@ def handle(turn):
         with lock:
             state["members"][cid] = member
         save()
-        # Shan's design: the coupon is the surprise inside the gift. The link previews as the wrapped box,
-        # the page plays Jingle Bells and reveals the coupon; the .usdz opens the box in AR.
-        send_text(turn, "Ho ho ho! 🎅 You're in Cupcake Club, and Santa dropped you a gift. "
-                        f"Unwrap it here (sound on): {GIFT_PAGE}", f"{tid}-welcome")
-        g, _ = send_image(turn, GIFT, f"{tid}-gift", ctype="model/vnd.usdz+zip", filename="santa-gift.usdz")
-        if g not in (200, 201):
-            # No 3D box on this line: hand over the coupon itself so nobody leaves empty-handed.
-            c, r = send_image(turn, COUPON, f"{tid}-coupon")
-            if c not in (200, 201):
-                send_text(turn, "Your free-cupcake code is SD-7K2P 🎟️ (show it at the counter)", f"{tid}-coupon-fallback")
+        send_text(turn, "Ho ho ho! 🎅 You're in Cupcake Club, and Santa dropped you a gift: one free cupcake. "
+                        f"Show this QR code at the counter at 322 Water St, Gastown. Directions: {MAPS}", f"{tid}-welcome")
+        c, r = send_image(turn, COUPON, f"{tid}-coupon")
+        if c not in (200, 201):
+            send_text(turn, "Your free-cupcake code is SD-7K2P 🎟️ (show it at the counter)", f"{tid}-coupon-fallback")
         return
 
     # 3. Existing member: LLM reply, with approval + stamp markers.
