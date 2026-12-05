@@ -50,6 +50,76 @@
   <span class="count" id="count"></span>
 </div>
 <div class="grid" id="grid"></div>
+
+<section class="members">
+  <h2>Members <span class="mute" id="mcount"></span> <span class="mute" id="agentStatus"></span></h2>
+  <div class="approvals" id="approvals"></div>
+  <div class="bar" style="padding-left:0">
+    <input id="promoText" value="🧁 Members-only: 2-for-1 red velvet for the next hour! Show this text at 322 Water St.">
+    <button class="primary" id="promoSel" disabled>Send promo to selected</button>
+    <button class="ghost" id="promoAll">Promo to all members</button>
+  </div>
+  <div id="mlist"></div>
+</section>
+<style>
+  .members { padding: 0 32px 60px; }
+  h2 { font-size:20px; margin:8px 0 12px; } .mute { color:var(--mute); font-weight:400; font-size:15px; }
+  #promoText { flex:1; min-width:280px; background:#ffffff10; border:1px solid #ffffff22; color:var(--ink); border-radius:999px; padding:12px 18px; font-size:15px; }
+  .mrow { display:flex; align-items:center; gap:14px; background:var(--card); border:2px solid transparent; border-radius:16px; padding:14px 18px; margin-bottom:10px; cursor:pointer; }
+  .mrow.sel { border-color:var(--pink); }
+  .mrow .grow { flex:1; } .small { font-size:13px; color:var(--mute); }
+  .reset { background:#ff5a5a22; color:#ff9a9a; padding:8px 14px; font-size:13px; }
+  .appr { background:#ffd16622; border:1px solid #ffd16655; border-radius:16px; padding:14px 18px; margin-bottom:10px; display:flex; gap:12px; align-items:center; }
+  .appr .grow { flex:1; } .ok { background:#4ade8033; color:#86efac; padding:8px 14px; } .no { background:#ff5a5a22; color:#ff9a9a; padding:8px 14px; }
+</style>
+<script>
+const g = id => document.getElementById(id);
+const msel = new Set(); let members = [];
+async function pollMembers(){
+  try {
+    const r = await (await fetch('/api/members')).json();
+    members = r.members || [];
+    const st = r.status || {};
+    g('agentStatus').textContent = st.last_poll && (Date.now()/1000 - st.last_poll) < 60 ? '· agent online' : '· agent offline';
+    g('mcount').textContent = `${members.length} joined`;
+    const ml = g('mlist'); ml.innerHTML = members.length ? '' : '<div class="small">Nobody has joined yet. They appear here the moment they text the code.</div>';
+    for (const m of members) {
+      const row = document.createElement('div'); row.className = 'mrow' + (msel.has(m.id) ? ' sel' : '');
+      const promos = (m.promos||[]).length;
+      row.innerHTML = `<div class="avatar">🧁</div><div class="grow"><div class="name"></div><div class="small"></div></div><button class="reset">Reset</button>`;
+      row.querySelector('.name').textContent = (m.name ? m.name + ' · ' : '') + m.id;
+      row.querySelector('.small').textContent = `Joined ${m.joinedAt.slice(11)} · coupon ${m.coupon} · ${m.stamps||0} stamps · ${promos} promo${promos===1?'':'s'} sent`;
+      row.onclick = (e) => { if (e.target.classList.contains('reset')) return; msel.has(m.id) ? msel.delete(m.id) : msel.add(m.id); pollMembers(); };
+      row.querySelector('.reset').onclick = async () => { if (!confirm('Reset ' + m.id + '? Their next text starts the join flow again.')) return; await fetch('/api/reset',{method:'POST',body:JSON.stringify({id:m.id})}); msel.delete(m.id); pollMembers(); };
+      ml.appendChild(row);
+    }
+    for (const id of [...msel]) if (!members.find(m=>m.id===id)) msel.delete(id);
+    g('promoSel').disabled = !msel.size;
+    g('promoSel').textContent = msel.size ? `Send promo to ${msel.size} selected` : 'Send promo to selected';
+    const ap = g('approvals'); ap.innerHTML = '';
+    for (const a of (r.approvals||[]).filter(a=>a.status==='pending')) {
+      const d = document.createElement('div'); d.className = 'appr';
+      d.innerHTML = `<div>🔔</div><div class="grow"><div class="name"></div><div class="small"></div></div><button class="ok">Approve</button><button class="no">Deny</button>`;
+      d.querySelector('.name').textContent = 'Needs your OK: ' + a.ask;
+      d.querySelector('.small').textContent = `${a.name || a.member} said: "${a.text}" · ${a.at}`;
+      d.querySelector('.ok').onclick = async () => { await fetch('/api/decide',{method:'POST',body:JSON.stringify({id:a.id,approve:true})}); pollMembers(); };
+      d.querySelector('.no').onclick = async () => { await fetch('/api/decide',{method:'POST',body:JSON.stringify({id:a.id,approve:false})}); pollMembers(); };
+      ap.appendChild(d);
+    }
+  } catch(e) {}
+}
+async function promo(ids){
+  if (!ids.length) return;
+  const text = g('promoText').value.trim(); if (!text) return;
+  const r = await (await fetch('/api/promo',{method:'POST',body:JSON.stringify({ids,text})})).json();
+  const bad = Object.entries(r).filter(([k,v]) => ![200,201,202].includes(v.code));
+  if (bad.length) alert('Not sent to: ' + bad.map(([k,v]) => k + ' (' + v.code + ')').join(', '));
+  msel.clear(); pollMembers();
+}
+document.getElementById('promoSel').onclick = () => promo([...msel]);
+document.getElementById('promoAll').onclick = () => { if (confirm(`Send the promo to all ${members.length} members?`)) promo(members.map(m=>m.id)); };
+pollMembers(); setInterval(pollMembers, 2000);
+</script>
 <script>
 const sel = new Set();
 let devices = [];

@@ -15,7 +15,6 @@ Deadline: submission by **4:30 PM** today.
 
 ## Our Keiki agent
 
-- Agent: **Cupcake Club**, id `54dd2195-1b57-4c88-a01b-c6a63156fa11`
-  (https://onkeiki.com/agents/54dd2195-1b57-4c88-a01b-c6a63156fa11)
-- Shared iMessage number: **+1 (779) 625-1378**. Join code: **K-HJJL2M** (text the code to the number).
+- Agent (live, runs on this Mac via `airdrop/harness.py`): **Cupcake Club**, id `5fb04eca-acca-47b8-9b10-7841f17a95c6`. Old hosted agent `54dd2195-…` now only auto-replies with the new code.
+- Shared iMessage number: **+1 (779) 625-1378**. Join code: **K-AE7UEH** (text the code to the number).
 - Org is in sandbox: dedicated lines locked; free shared-line limits apply.

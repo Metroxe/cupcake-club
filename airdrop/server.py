@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Cupcake Club AirDrop control panel. Run: python3 server.py  -> http://localhost:8787"""
 import json, os, subprocess, threading
+import harness
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,6 +35,10 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/devices":
             return self.send_json(ask("list"))
+        if self.path == "/api/members":
+            with harness.lock:
+                return self.send_json({"members": list(harness.state["members"].values()),
+                                       "approvals": harness.state["approvals"], "status": harness.status})
         if self.path == "/logo.jpg":
             data = open(os.path.join(HERE, "logo.jpg"), "rb").read()
             self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.end_headers()
@@ -47,6 +52,12 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(n) or b"{}")
         if self.path == "/api/send":
             return self.send_json(ask("send " + json.dumps(body.get("ids", []))))
+        if self.path == "/api/promo":
+            return self.send_json(harness.send_promo(body.get("ids", []), body.get("text", "")))
+        if self.path == "/api/reset":
+            harness.reset(body.get("id", "")); return self.send_json({"ok": True})
+        if self.path == "/api/decide":
+            return self.send_json(harness.decide(body.get("id", ""), bool(body.get("approve"))))
         if self.path == "/api/open":
             return self.send_json(ask("open"))
         self.send_json({"error": "not found"}, 404)
@@ -54,5 +65,6 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     start_helper()
+    harness.start()
     print("Cupcake Club control panel: http://localhost:8787")
     ThreadingHTTPServer(("127.0.0.1", 8787), H).serve_forever()

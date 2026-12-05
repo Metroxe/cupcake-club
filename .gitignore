@@ -3,3 +3,7 @@ airdrop/helper
 airdrop/logo
 airdrop/*.log
 .DS_Store
+.env
+airdrop/members.json
+*.out
+__pycache__/
