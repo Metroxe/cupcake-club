@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Santa Drop texting agent (Keiki external harness, inbox mode). No dependencies; Node 18+.
 //
-// Someone texts the join code -> this sends them the 3D gift itself (gift.usdz, opens in AR on iPhone)
-// with the coupon link as the caption. If the line refuses the file, it sends the link instead.
+// Someone texts the join code -> this sends them the gift as an animated 3D unwrap (gift.gif plays by itself
+// inside the iMessage bubble) with the coupon link as the caption. With SEND_USDZ=1 it also sends gift.usdz
+// (tap it to spin the box or place it in AR). If the line refuses files, it sends the GIF link, which Keiki
+// shows as a photo.
 //
 //   node santa-agent.mjs --check   # verify the key works, sends nothing
 //   node santa-agent.mjs           # run the agent (Ctrl-C to stop)
@@ -17,12 +19,14 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENV_FILE = process.env.KEIKI_ENV || join(homedir(), 'Projects/experiments/santa-drop/.env.keiki');
 const API = 'https://onkeiki.com/api/v1';
+const GIF = join(HERE, 'site/gift.gif');
 const GIFT = join(HERE, 'site/gift.usdz');
+const SEND_USDZ = process.env.SEND_USDZ === '1';   // off by default: the free shared line allows 5 sends in total
 const SITE = 'https://santa.litchamber.com';
 const GIFTED = join(HERE, '.gifted.json');   // conversations that already got their gift (gitignored)
 
-const CAPTION = `🎅 Ho ho ho! Santa dropped you a gift. Tap the box to open it in 3D.
-Your coupon: one free cupcake at 322 Water St, Vancouver (code SD-7K2P) → ${SITE}`;
+const CAPTION = `🎅 Ho ho ho! Santa dropped you a gift.
+Your coupon: one free cupcake at 322 Water St, Vancouver (code SD-7K2P). Unwrap it with music → ${SITE}`;
 const AGAIN = `🎁 Your gift is just above. Unwrap it (with music) at ${SITE}`;
 
 function loadKey() {
@@ -62,18 +66,25 @@ async function handle(turn) {
       const r = await t('/messages', { method: 'POST', json: { text: AGAIN, idempotencyKey: `${id}-again` } });
       console.log('  repeat visitor, short reply:', r.status);
     } else {
-      // 1) upload the 3D gift, 2) send it as a file with the caption
-      const up = await t('/attachments?filename=santa-gift.usdz', { method: 'POST', body: readFileSync(GIFT), type: 'model/vnd.usdz+zip' });
-      console.log('  upload gift.usdz:', up.status, up.data.id ?? JSON.stringify(up.data).slice(0, 200));
-      let sent = false;
-      if (up.ok && up.data.id) {
-        const s = await t('/actions', { method: 'POST', json: { action: 'send_file', attachmentId: up.data.id, caption: CAPTION, idempotencyKey: `${id}-gift` } });
-        console.log('  send_file:', s.status, JSON.stringify(s.data).slice(0, 300));
-        sent = s.ok;
-      }
+      // 1) the animated unwrap (plays inside the bubble), captioned with the coupon
+      const sendFile = async (path, filename, type, caption, key) => {
+        const up = await t(`/attachments?filename=${filename}`, { method: 'POST', body: readFileSync(path), type });
+        console.log(`  upload ${filename}:`, up.status, up.data.id ?? JSON.stringify(up.data).slice(0, 200));
+        if (!up.ok || !up.data.id) return false;
+        const json = { action: 'send_file', attachmentId: up.data.id, idempotencyKey: `${id}-${key}` };
+        if (caption) json.caption = caption;
+        const s = await t('/actions', { method: 'POST', json });
+        console.log(`  send_file ${filename}:`, s.status, JSON.stringify(s.data).slice(0, 300));
+        return s.ok;
+      };
+      const sent = await sendFile(GIF, 'santa-gift.gif', 'image/gif', CAPTION, 'gif');
       if (!sent) {
-        const r = await t('/messages', { method: 'POST', json: { text: `${CAPTION}\n${SITE}/gift.usdz`, idempotencyKey: `${id}-link` } });
-        console.log('  fallback link message:', r.status, JSON.stringify(r.data).slice(0, 200));
+        // Keiki shows a direct image link in a reply as a photo
+        const r = await t('/messages', { method: 'POST', json: { text: `${CAPTION}\n${SITE}/gift.gif`, idempotencyKey: `${id}-link` } });
+        console.log('  fallback GIF link message:', r.status, JSON.stringify(r.data).slice(0, 200));
+      } else if (SEND_USDZ) {
+        // 2) optional: the real 3D model (tap to spin / place in AR)
+        await sendFile(GIFT, 'santa-gift.usdz', 'model/vnd.usdz+zip', null, 'usdz');
       }
       gifted.add(convo); writeFileSync(GIFTED, JSON.stringify([...gifted]));
     }

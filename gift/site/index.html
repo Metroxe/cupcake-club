@@ -43,6 +43,11 @@
   #coupon > img { width:100%; border-radius:22px; box-shadow:0 18px 50px #0008; }
   @keyframes rise { from { opacity:0; transform:translateY(40px) scale(.94); } }
   footer { margin-top:26px; font-size:13px; color:#8792a3; }
+  /* ?capture=1 (GIF frames): only the gift, on a festive backdrop */
+  body.capture { background:radial-gradient(70% 60% at 50% 40%, #3a1325, #0b1626 75%); }
+  body.capture .snow, body.capture main > :not(#stage), body.capture .tap, body.capture #sound { display:none !important; }
+  body.capture main { max-width:none; padding:0; }
+  body.capture #stage { width:100vw; height:100vh; aspect-ratio:auto; }
 </style>
 <script type="importmap">{ "imports": {
   "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
@@ -195,6 +200,14 @@ const gift = new THREE.Group(); scene.add(gift);
 mesh(new RoundedBoxGeometry(2, 1.5, 2, 4, 0.06), red, gift, 0, 0.75, 0);
 mesh(new THREE.BoxGeometry(0.32, 1.52, 2.02), gold, gift, 0, 0.75, 0);
 mesh(new THREE.BoxGeometry(2.02, 1.52, 0.32), gold, gift, 0, 0.75, 0);
+{ const c = document.createElement('canvas'); c.width = 512; c.height = 160; const g = c.getContext('2d');
+  let fs = 92; const font = () => `900 ${fs}px -apple-system, "SF Pro Display", "Segoe UI", sans-serif`;
+  g.font = font(); while (g.measureText('SANTA DROP').width > 470 && fs > 30) { fs -= 2; g.font = font(); }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 8; g.fillStyle = '#fff8ee'; g.fillText('SANTA DROP', 256, 84);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.53), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.5 }));
+  decal.position.set(0, 0.62, 1.012); gift.add(decal); }
 const lid = new THREE.Group(); lid.position.y = 1.5; gift.add(lid);
 mesh(new RoundedBoxGeometry(2.16, 0.36, 2.16, 4, 0.05), redDark, lid, 0, 0.18, 0);
 mesh(new THREE.BoxGeometry(0.32, 0.38, 2.18), gold, lid, 0, 0.18, 0);
@@ -235,10 +248,11 @@ const resize = () => { const w = stage.clientWidth, h = stage.clientHeight; rend
 new ResizeObserver(resize).observe(stage); resize();
 
 /* tap to open */
-let openedAt = -1, burstDone = false, couponShown = false;
+const CAPTURE = new URLSearchParams(location.search).has('capture');   // ?capture=1: frame-by-frame render for the GIF
+let openedAt = -1, burstDone = false, couponShown = CAPTURE;
 const clock = new THREE.Clock();
 stage.addEventListener('click', () => {
-  if (openedAt >= 0) return;
+  if (openedAt >= 0 || CAPTURE) return;
   openedAt = clock.getElapsedTime(); document.body.classList.add('opened');
   SantaAudio.dings(); SantaAudio.song(1.05);
   document.getElementById('sub').textContent = 'Ho ho ho!';
@@ -248,8 +262,7 @@ const easeOut = k => 1 - (1 - k) ** 3;
 const elastic = k => k <= 0 ? 0 : k >= 1 ? 1 : 2 ** (-10 * k) * Math.sin((k * 10 - 0.75) * (2 * Math.PI) / 3) + 1;
 const clamp = k => Math.min(1, Math.max(0, k));
 
-renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05), time = clock.getElapsedTime();
+function step(time, dt) {
   if (openedAt < 0) {
     gift.rotation.y = Math.sin(time * 0.6) * 0.35; gift.position.y = Math.abs(Math.sin(time * 1.6)) * 0.06;
     lid.rotation.z = Math.sin(time * 9) * 0.02 * (Math.sin(time * 1.3) > 0.7 ? 1 : 0);   // little rattles
@@ -262,7 +275,7 @@ renderer.setAnimationLoop(() => {
     if (t > 0.7 && !burstDone) { burstDone = true; burst(); }
     const c = clamp((t - 0.85) / 1.1);   // cupcake pops
     if (c > 0) { cupcake.visible = true; cupcake.scale.setScalar(Math.max(0.001, elastic(c))); cupcake.position.y = 0.3 + easeOut(c) * 1.3 + (c >= 1 ? Math.sin(time * 2) * 0.05 : 0); cupcake.rotation.y += dt * 0.6; }
-    warm.intensity = Math.min(10, t * 8) * (t < 0.6 ? 0 : 1);
+    warm.intensity = Math.min(4, t * 4) * (t < 0.6 ? 0 : 1);
     camera.position.lerpVectors(camFrom, camTo, easeOut(clamp(t / 2)));
     if (t > 2.2 && !couponShown) { couponShown = true; document.getElementById('title').textContent = 'One free cupcake, from Santa'; document.getElementById('sub').textContent = 'Show the coupon at the counter 👇'; window.revealCoupon(); }
   }
@@ -274,7 +287,18 @@ renderer.setAnimationLoop(() => {
   confetti.instanceMatrix.needsUpdate = true;
   camera.lookAt(look);
   renderer.render(scene, camera);
-});
+}
+
+if (CAPTURE) {
+  // GIF capture: the caller steps time explicitly. The box idles, then opens at OPEN_AT seconds (no sound).
+  document.body.classList.add('capture');
+  camFrom.set(0, 3.3, 10.0); camTo.set(0, 3.1, 9.1); look.set(0, 1.7, 0); camera.position.copy(camFrom);
+  const OPEN_AT = 1.2; let last = 0;
+  window.__frame = t => { if (t >= OPEN_AT && openedAt < 0) openedAt = OPEN_AT; step(t, Math.max(0.001, t - last)); last = t; };
+  window.__ready = true;
+} else {
+  renderer.setAnimationLoop(() => { const dt = Math.min(clock.getDelta(), 0.05); step(clock.elapsedTime, dt); });
+}
 </script>
 </body>
 </html>
