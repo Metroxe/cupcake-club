@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cupcake Club · AirDrop</title>
+<style>
+  :root { --bg:#14101c; --card:#1f1830; --ink:#f6f0ff; --mute:#a99bc4; --pink:#ff7ac0; --violet:#9d5cfa; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:radial-gradient(1200px 600px at 10% -10%, #3a1d4f, var(--bg)); color:var(--ink);
+         font:16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; min-height:100vh; }
+  header { display:flex; align-items:center; gap:16px; padding:28px 32px 8px; }
+  header img { width:64px; height:64px; border-radius:50%; box-shadow:0 6px 24px #ff7ac055; }
+  h1 { margin:0; font-size:28px; letter-spacing:-.02em; }
+  .sub { color:var(--mute); margin-top:2px; }
+  .bar { display:flex; gap:10px; align-items:center; padding:16px 32px; flex-wrap:wrap; }
+  button { border:0; border-radius:999px; padding:12px 22px; font-weight:700; font-size:15px; cursor:pointer; color:white; }
+  .primary { background:linear-gradient(90deg,var(--pink),var(--violet)); }
+  .ghost { background:#ffffff14; color:var(--ink); }
+  button:disabled { opacity:.4; cursor:default; }
+  .count { color:var(--mute); margin-left:auto; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:14px; padding:8px 32px 40px; }
+  .dev { background:var(--card); border:2px solid transparent; border-radius:18px; padding:18px; cursor:pointer;
+         display:flex; gap:12px; align-items:center; transition:transform .12s, border-color .12s; user-select:none; }
+  .dev:hover { transform:translateY(-2px); }
+  .dev.sel { border-color:var(--pink); box-shadow:0 0 0 4px #ff7ac022; }
+  .avatar { width:44px; height:44px; border-radius:50%; flex:none; display:grid; place-items:center; font-weight:800;
+            background:linear-gradient(135deg,#ff7ac0,#9d5cfa); }
+  .name { font-weight:650; word-break:break-word; }
+  .state { font-size:13px; color:var(--mute); }
+  .state.sending { color:var(--ok); }
+  .empty { color:var(--mute); padding:40px 32px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--ok); display:inline-block; margin-right:6px; animation:p 1.4s infinite; }
+  @keyframes p { 50% { opacity:.3 } }
+</style>
+</head>
+<body>
+<header>
+  <img src="/logo.jpg" alt="Cupcake Club logo">
+  <div>
+    <h1>Cupcake Club · AirDrop</h1>
+    <div class="sub"><span class="dot"></span><span id="status">Scanning for nearby devices…</span></div>
+  </div>
+</header>
+<div class="bar">
+  <button class="primary" id="sendSel" disabled>Send to selected</button>
+  <button class="ghost" id="sendAll" disabled>Send to all</button>
+  <button class="ghost" id="clear">Clear selection</button>
+  <button class="ghost" id="reopen">Rescan</button>
+  <span class="count" id="count"></span>
+</div>
+<div class="grid" id="grid"></div>
+<script>
+const sel = new Set();
+let devices = [];
+const $ = id => document.getElementById(id);
+
+function initials(n){ return n.replace(/[’'`]s .*/,'').split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase(); }
+
+function render(){
+  const g = $('grid'); g.innerHTML = '';
+  if (!devices.length) { g.innerHTML = '<div class="empty">No devices yet. Nearby people need AirDrop set to Everyone.</div>'; }
+  for (const d of devices) {
+    const el = document.createElement('div');
+    el.className = 'dev' + (sel.has(d.id) ? ' sel' : '');
+    const dup = devices.filter(x=>x.name===d.name).length > 1 ? ` (${+d.id.split('#').pop()+1})` : '';
+    el.innerHTML = `<div class="avatar">${initials(d.name)}</div><div><div class="name"></div><div class="state ${d.state}">${d.state==='sending'?'Card sent ✓':'Tap to select'}</div></div>`;
+    el.querySelector('.name').textContent = d.name + dup;
+    el.onclick = () => { sel.has(d.id) ? sel.delete(d.id) : sel.add(d.id); render(); };
+    g.appendChild(el);
+  }
+  for (const id of [...sel]) if (!devices.find(d=>d.id===id)) sel.delete(id);
+  $('sendSel').disabled = !sel.size;
+  $('sendSel').textContent = sel.size ? `Send to ${sel.size} selected` : 'Send to selected';
+  $('sendAll').disabled = !devices.length;
+  $('count').textContent = `${devices.length} nearby`;
+}
+
+async function poll(){
+  try {
+    const r = await (await fetch('/api/devices')).json();
+    devices = r.devices || [];
+    $('status').textContent = r.open ? 'AirDrop is open and scanning' : 'AirDrop sheet closed. Press Rescan.';
+    render();
+  } catch(e) { $('status').textContent = 'Server not reachable'; }
+}
+
+async function send(ids){
+  if (!ids.length) return;
+  const r = await (await fetch('/api/send',{method:'POST',body:JSON.stringify({ids})})).json();
+  sel.clear(); await poll();
+  if (r.missing && r.missing.length) alert('Moved out of range: ' + r.missing.join(', '));
+}
+
+$('sendSel').onclick = () => send([...sel]);
+$('sendAll').onclick = () => { if (confirm(`Send the Cupcake Club card to all ${devices.length} nearby devices?`)) send(devices.filter(d=>d.state!=='sending').map(d=>d.id)); };
+$('clear').onclick = () => { sel.clear(); render(); };
+$('reopen').onclick = async () => { await fetch('/api/open',{method:'POST'}); poll(); };
+poll(); setInterval(poll, 1500);
+</script>
+</body>
+</html>

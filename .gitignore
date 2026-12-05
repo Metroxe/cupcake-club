@@ -1,0 +1,5 @@
+airdrop/airdrop
+airdrop/helper
+airdrop/logo
+airdrop/*.log
+.DS_Store
