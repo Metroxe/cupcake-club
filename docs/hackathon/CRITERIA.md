@@ -68,3 +68,12 @@ Prize: each teammate (up to 4) gets US$600 AI Gateway credits + US$1,200 Vercel 
 ## Credits
 
 See `credits.md`. Keiki `KEIKI-HACKATHON`, Vercel `VANSPACE-DEC5`, Devin via https://www.trydevin.ai/agent-building-competition.
+
+## Re-check at 2:37 PM (Discord + Luma)
+
+- Discord: nothing new in #announcements since the 11:18 AM credits post. #general has no submission link.
+  Events tab is empty. Search for "submission" finds only the 12:54 PM video question.
+- Luma (https://luma.com/vanspace-bkv7): schedule says **4:30 p.m. Project submissions**, demos 5:00-6:30, awards 6:30.
+  The page's "What to build" line: the demo should **make the task clear, show the agent working, and explain its
+  human-approval steps and failure handling.** "Each participant must register separately" on Luma.
+- Still no submission form or link anywhere. Ask an organizer (hosts: Gavin Ching, Jory).
