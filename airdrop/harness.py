@@ -191,13 +191,16 @@ def handle(turn):
         with lock:
             state["members"][cid] = member
         save()
-        send_text(turn, "Ho ho ho! 🎅 You're in Cupcake Club, and Santa dropped you a gift. Tap the box to open it, "
-                        f"or unwrap it with music at {GIFT_PAGE}. Inside: one free cupcake, show the QR at "
-                        f"322 Water St, Gastown. Directions: {MAPS}", f"{tid}-welcome")
+        # Shan's design: the coupon is the surprise inside the gift. The link previews as the wrapped box,
+        # the page plays Jingle Bells and reveals the coupon; the .usdz opens the box in AR.
+        send_text(turn, "Ho ho ho! 🎅 You're in Cupcake Club, and Santa dropped you a gift. "
+                        f"Unwrap it here (sound on): {GIFT_PAGE}", f"{tid}-welcome")
         g, _ = send_image(turn, GIFT, f"{tid}-gift", ctype="model/vnd.usdz+zip", filename="santa-gift.usdz")
-        c, r = send_image(turn, COUPON, f"{tid}-coupon")
-        if c not in (200, 201):
-            send_text(turn, "Your free-cupcake code is SD-7K2P 🎟️ (show it at the counter)", f"{tid}-coupon-fallback")
+        if g not in (200, 201):
+            # No 3D box on this line: hand over the coupon itself so nobody leaves empty-handed.
+            c, r = send_image(turn, COUPON, f"{tid}-coupon")
+            if c not in (200, 201):
+                send_text(turn, "Your free-cupcake code is SD-7K2P 🎟️ (show it at the counter)", f"{tid}-coupon-fallback")
         return
 
     # 3. Existing member: LLM reply, with approval + stamp markers.
