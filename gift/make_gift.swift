@@ -40,7 +40,7 @@ let text = SCNText(string: tag, extrusionDepth: 0.6); text.font = NSFont.systemF
 text.materials = [white]
 let tn = SCNNode(geometry: text)
 let (mn, mx) = tn.boundingBox; let k = (s*0.85) / CGFloat(mx.x - mn.x)
-tn.scale = SCNVector3(k, k, k); tn.position = SCNVector3(-CGFloat(mx.x - mn.x)*k/2, s*0.3, s*0.501)
+tn.scale = SCNVector3(k, k, k); tn.position = SCNVector3(-CGFloat(mx.x - mn.x)*k/2, s*0.3, s*0.507)
 root.addChildNode(tn)
 // idle animation: gentle wobble of the lid (AR Quick Look plays the first animation)
 let wobble = CABasicAnimation(keyPath: "eulerAngles.z"); wobble.fromValue = -0.06; wobble.toValue = 0.06
@@ -49,7 +49,47 @@ lid.addAnimation(wobble, forKey: "wobble")
 
 let built = SCNScene(); built.rootNode.addChildNode(root)
 let usdz = outDir.appendingPathComponent("gift.usdz")
-print(built.write(to: usdz, options: nil, delegate: nil, progressHandler: nil) ? "wrote \(usdz.path)" : "USDZ export FAILED")
+let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("santa-gift-\(getpid())")
+try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+let raw = tmp.appendingPathComponent("raw.usdz")
+guard built.write(to: raw, options: nil, delegate: nil, progressHandler: nil) else { print("USDZ export FAILED"); exit(1) }
+
+// SceneKit's export fails Apple's `usdchecker --arkit` and drops the animation. Repair it with Apple's USD tools.
+func run(_ tool: String, _ args: [String]) -> Int32 {
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/" + tool); p.arguments = args
+    try! p.run(); p.waitUntilExit(); return p.terminationStatus
+}
+let rawA = tmp.appendingPathComponent("raw.usda"), fixedA = tmp.appendingPathComponent("gift.usda"), fixedC = tmp.appendingPathComponent("gift.usdc")
+_ = run("usdcat", [raw.path, "-o", rawA.path])
+var usda = try! String(contentsOf: rawA, encoding: .utf8)
+func re(_ pattern: String, _ template: String) {
+    usda = try! NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines])
+        .stringByReplacingMatches(in: usda, range: NSRange(usda.startIndex..., in: usda), withTemplate: template)
+}
+// 1) every bound prim needs MaterialBindingAPI applied
+re(#"^(\s*)def (Mesh|GeomSubset) "([^"]+)"\s*$"#, "$1def $2 \"$3\" (\n$1    prepend apiSchemas = [\"MaterialBindingAPI\"]\n$1)")
+// 2) material subsets must be declared nonOverlapping on their mesh (SceneKit leaves it unset = "unrestricted").
+//    The first subset of each mesh is named *_meshGroup (no number); declare the family just before it.
+re(#"^(\s*)def GeomSubset "([^"]*_meshGroup)" \($"#, "$1uniform token subsetFamily:materialBind:familyType = \"nonOverlapping\"\n$1def GeomSubset \"$2\" (")
+// 3) lid animation (AR Quick Look loops it): two little hops with a wiggle, then a rest. 24 fps, 2 s.
+let ly = Double(s * 0.75)
+func hop(_ h: Double) -> String { String(format: "(0, %.5f, 0)", ly + h) }
+let lidOps = """
+double3 xformOp:translate.timeSamples = { 0: \(hop(0)), 4: \(hop(0.025)), 8: \(hop(0)), 12: \(hop(0.03)), 16: \(hop(0)), 48: \(hop(0)) }
+                float xformOp:rotateZ.timeSamples = { 0: 0, 4: -6, 8: 5, 12: -7, 16: 0, 48: 0 }
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+"""
+re(#"(def Xform "lid"\s*\{\s*)matrix4d xformOp:transform = [^\n]*\n\s*uniform token\[\] xformOpOrder = \["xformOp:transform"\]"#, "$1" + NSRegularExpression.escapedTemplate(for: lidOps))
+usda = usda.replacingOccurrences(of: "    metersPerUnit = 1\n", with: "    metersPerUnit = 1\n    startTimeCode = 0\n    endTimeCode = 48\n    timeCodesPerSecond = 24\n")
+try! usda.write(to: fixedA, atomically: true, encoding: .utf8)
+_ = run("usdcat", [fixedA.path, "-o", fixedC.path])
+try? FileManager.default.removeItem(at: usdz)
+let cwd = FileManager.default.currentDirectoryPath
+FileManager.default.changeCurrentDirectoryPath(tmp.path)
+let zipped = run("usdzip", [usdz.path, "gift.usdc"])
+FileManager.default.changeCurrentDirectoryPath(cwd)
+print(zipped == 0 ? "wrote \(usdz.path)" : "usdzip FAILED")
+print(run("usdchecker", ["--arkit", usdz.path]) == 0 ? "usdchecker --arkit: PASS" : "usdchecker --arkit: FAIL (see above)")
 
 // preview render: load the exported file back, so the preview shows what the phone gets
 let scene = try! SCNScene(url: usdz, options: nil)
