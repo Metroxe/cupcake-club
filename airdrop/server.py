@@ -126,6 +126,11 @@ class H(BaseHTTPRequestHandler):
             harness.reset(body.get("id", "")); return self.send_json({"ok": True})
         if self.path == "/api/decide":
             return self.send_json(harness.decide(body.get("id", ""), bool(body.get("approve"))))
+        if self.path == "/api/forget":   # {"id": "Name#0"} forgets one device; {} forgets every device
+            with seen_lock:
+                if body.get("id"): seen.pop(body["id"], None)
+                else: seen.clear()
+            save_seen(); return self.send_json({"ok": True})
         if self.path == "/api/open":
             return self.send_json(ask("open"))
         self.send_json({"error": "not found"}, 404)

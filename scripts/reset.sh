@@ -19,7 +19,7 @@ if not arg:
     for m in members: print(m["id"], "|", m.get("name") or "", "| joined", m.get("joinedAt"))
     print(f"{len(members)} members" + ("" if live else " (server not running)")); sys.exit()
 hits = [m for m in members if arg == "all" or arg in m["id"] or arg.lower() in (m.get("name") or "").lower()]
-if not hits: print("No member matches", arg); sys.exit(1)
+if not hits and arg != "all": print("No member matches", arg); sys.exit(1)
 for m in hits:
     if live:
         urllib.request.urlopen(urllib.request.Request("http://localhost:8787/api/reset",
@@ -29,4 +29,10 @@ for m in hits:
         st["approvals"] = [a for a in st["approvals"] if a["member"] != m["id"]]
     print("reset", m["id"])
 if not live: json.dump(st, open("members.json", "w"), indent=2)
+if arg == "all":   # also forget AirDrop sightings, so nobody shows as RETURNING
+    if live:
+        urllib.request.urlopen(urllib.request.Request("http://localhost:8787/api/forget", data=b"{}", method="POST"), timeout=5)
+    elif os.path.exists("seen.json"):
+        os.remove("seen.json")
+    print("forgot all AirDrop sightings")
 PY
